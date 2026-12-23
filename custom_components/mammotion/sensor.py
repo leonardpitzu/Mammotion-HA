@@ -145,6 +145,8 @@ class MammotionWorkSensorEntityDescription(SensorEntityDescription):
     """Describes Mammotion sensor entity."""
 
     value_fn: Callable[[MammotionReportUpdateCoordinator, MowingDevice], StateType]
+    #: The cloud supplies the value, so it stays current while the mower is offline.
+    reported_by_cloud: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -607,6 +609,7 @@ WORK_SENSOR_TYPES: tuple[MammotionWorkSensorEntityDescription, ...] = (
         value_fn=lambda coordinator, mower_data: (
             "reported_online" if coordinator.mqtt_device_online else "reported_offline"
         ),
+        reported_by_cloud=True,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
 )
@@ -1043,6 +1046,16 @@ class MammotionWorkSensorEntity(MammotionBaseEntity, SensorEntity):
         super().__init__(coordinator, entity_description.key)
         self.entity_description = entity_description
         self._attr_translation_key = entity_description.key
+
+    @property
+    def available(self) -> bool:
+        """Return True if entity is available."""
+        if (
+            self.entity_description.reported_by_cloud
+            and self.coordinator.cloud_connected
+        ):
+            return self.coordinator.data is not None
+        return super().available
 
     @property
     def native_value(self) -> StateType:
