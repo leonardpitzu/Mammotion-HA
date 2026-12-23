@@ -170,7 +170,7 @@ DEVICE_VERSION_INTERVAL = timedelta(weeks=1)
 FIRMWARE_CHECK_RETRY_INTERVAL = timedelta(hours=1)
 MAP_INTERVAL = timedelta(minutes=60)
 RTK_INTERVAL = timedelta(hours=5)
-# How long a mower that went quiet keeps showing its last known state.
+# How long the controls of a mower that went quiet stay available.
 OFFLINE_GRACE = timedelta(days=3)
 # How often a mower the cloud reports offline is asked for its status.
 OFFLINE_PROBE_INTERVAL = timedelta(hours=6)
@@ -936,9 +936,11 @@ class MammotionBaseUpdateCoordinator[DataT](DataUpdateCoordinator[DataT]):  # ty
         return self._store.last_contact_at(self.device_name)
 
     def in_offline_grace(self) -> bool:
-        """Return True while the last contact is recent enough to show its state."""
-        contact = self.last_contact
-        return contact is not None and dt_util.utcnow() - contact < OFFLINE_GRACE
+        """Return True while the last contact is recent enough to offer the controls."""
+        if (contact := self.last_contact) is None:
+            return False
+        # A contact in the future comes from a wrong clock.
+        return timedelta(0) <= dt_util.utcnow() - contact < OFFLINE_GRACE
 
     @property
     def cloud_connected(self) -> bool:

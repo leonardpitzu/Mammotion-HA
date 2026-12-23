@@ -90,6 +90,7 @@ class MammotionBinarySensorEntity(MammotionBaseEntity, BinarySensorEntity):
     """Mammotion sensor entity."""
 
     entity_description: MammotionBinarySensorEntityDescription
+    _keeps_last_state = True
 
     def __init__(
         self,
