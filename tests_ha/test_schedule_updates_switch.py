@@ -12,13 +12,15 @@ that the right tokens appeared.  Here the real coordinator methods run against
 a real ``MowingDevice``, so a wrong value fails and not just a missing token.
 """
 
+import math
 from collections.abc import Coroutine
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, create_autospec
 
 import pytest
 from pymammotion.data.model.device import MowingDevice
 
+from custom_components.mammotion.config import MammotionConfigStore
 from custom_components.mammotion.coordinator import MammotionReportUpdateCoordinator
 from custom_components.mammotion.entity import MammotionBaseEntity
 from custom_components.mammotion.switch import (
@@ -42,6 +44,7 @@ def _handle() -> MagicMock:
     handle.restart_keep_alive = AsyncMock()
     handle.set_cloud_attached = MagicMock()
     handle.is_transport_connected = MagicMock(return_value=False)
+    handle.report_age = math.inf
     return handle
 
 
@@ -65,6 +68,8 @@ def _coordinator(
     coordinator.manager = MagicMock()
     coordinator.manager.get_device_by_name.return_value = device
     coordinator.manager.mower.return_value = handle if handle is not None else _handle()
+    coordinator._store = create_autospec(MammotionConfigStore, instance=True)
+    coordinator._store.last_contact_at.return_value = None
     coordinator.async_save_data = MagicMock()
     coordinator.async_flush_saved_data = AsyncMock()
     coordinator.async_set_updated_data = MagicMock()

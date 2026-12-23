@@ -19,6 +19,7 @@ from pymammotion.device.handle import DeviceHandle
 from pymammotion.transport.base import TransportAvailability, TransportType
 from pymammotion.transport.cloud import CloudTransport
 
+from custom_components.mammotion.config import MammotionConfigStore
 from custom_components.mammotion.const import CONF_HAS_CLOUD_ACCOUNT
 from custom_components.mammotion.coordinator import MammotionReportUpdateCoordinator
 
@@ -84,6 +85,8 @@ def make_coordinator[CoordinatorT](
     coordinator._remote_drive_subscription = None
     coordinator._remote_drive_listeners = []
     coordinator.remote_drive_last_event = None
+    coordinator._store = create_autospec(MammotionConfigStore, instance=True)
+    coordinator._store.last_contact_at.return_value = None
     return coordinator
 
 

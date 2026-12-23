@@ -8,6 +8,7 @@ Bluetooth switch can still stop it.
 """
 
 import asyncio
+import math
 from datetime import timedelta
 from unittest.mock import create_autospec
 
@@ -46,6 +47,7 @@ def _coordinator(
     device = MowingDevice(name=_MOWER)
     device.mower_state.ble_mac = _MOWER_MAC.lower()
     handle = create_autospec(DeviceHandle, instance=True)
+    handle.report_age = math.inf
     handle.get_transport.return_value = ble
     manager = create_autospec(MammotionClient, instance=True)
     manager.get_device_by_name.return_value = device

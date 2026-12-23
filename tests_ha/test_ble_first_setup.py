@@ -9,6 +9,7 @@ cancels the bring-up before it tears the handles down.
 """
 
 import asyncio
+import math
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -83,6 +84,7 @@ def _client(records: dict[str, Any] | None = None) -> MagicMock:
         if name not in handles:
             handle = MagicMock()
             handle.device_name = name
+            handle.report_age = math.inf
             handle.restore_device = MagicMock(
                 side_effect=lambda record, _n=name: devices.__setitem__(_n, record)
             )

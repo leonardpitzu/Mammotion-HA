@@ -8,6 +8,7 @@ until a reload (#915 family).  The ``watch_field`` subscriptions were also never
 stored, so a reload left the old coordinator's handlers firing.
 """
 
+import math
 from collections.abc import AsyncIterator, Awaitable, Callable
 from types import SimpleNamespace
 from typing import Any
@@ -58,6 +59,7 @@ async def make_coordinator(hass: HomeAssistant) -> AsyncIterator[_Factory]:
         device.online = True
         device.enabled = True
         handle = create_autospec(DeviceHandle, instance=True)
+        handle.report_age = math.inf
         handle.has_usable_transport = usable
         manager = create_autospec(MammotionClient, instance=True)
         manager.get_device_by_name.return_value = device

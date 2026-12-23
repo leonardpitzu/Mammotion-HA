@@ -110,6 +110,7 @@ async def test_the_written_file_carries_the_current_version(
         "devices",
         "transports",
         "firmware_checks",
+        "last_contacts",
         "capabilities",
     }
 

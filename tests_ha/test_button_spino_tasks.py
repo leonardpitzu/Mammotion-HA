@@ -37,6 +37,7 @@ async def coordinator(
     manager = create_autospec(MammotionClient, instance=True)
     manager.get_device_by_name.return_value = None
     manager.to_cache.return_value = {}
+    manager.mower.return_value = None
     entry = MockConfigEntry(domain=DOMAIN, unique_id=_CLEANER)
     entry.add_to_hass(hass)
     coordinator = MammotionSpinoCoordinator(
