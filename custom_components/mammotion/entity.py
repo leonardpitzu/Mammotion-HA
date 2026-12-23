@@ -205,6 +205,8 @@ class MammotionBaseEntity(CoordinatorEntity[MammotionBaseUpdateCoordinator[Any]]
     """Representation of a Mammotion Lawn Mower."""
 
     _attr_has_entity_name = True
+    #: Set where a cloud connection is enough, whether or not the mower is reachable.
+    _needs_only_cloud: bool = False
 
     def __init__(
         self, coordinator: MammotionBaseUpdateCoordinator[Any], key: str
@@ -344,6 +346,8 @@ class MammotionBaseEntity(CoordinatorEntity[MammotionBaseUpdateCoordinator[Any]]
     @property
     def available(self) -> bool:
         """Return True if entity is available."""
+        if self._needs_only_cloud and self.coordinator.cloud_connected:
+            return self.coordinator.data is not None
         return self._coordinator_available()
 
 
