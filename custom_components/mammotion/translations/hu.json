@@ -244,6 +244,9 @@
           "out_of_sync": "Nincs szinkronizálva"
         }
       },
+      "last_contact": {
+        "name": "Utolsó kapcsolat"
+      },
       "mqtt_status": {
         "name": "MQTT állapot",
         "state": {

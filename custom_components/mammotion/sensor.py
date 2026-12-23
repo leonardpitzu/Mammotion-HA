@@ -3,7 +3,7 @@
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import time
+from datetime import datetime, time
 from functools import partial
 from typing import Any
 
@@ -29,6 +29,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import StateType
+from homeassistant.util import dt as dt_util
 from pymammotion.data.model.device import (
     MowingDevice,
     PoolCleanerDevice,
@@ -144,7 +145,9 @@ class MammotionSpinoSensorEntityDescription(SensorEntityDescription):
 class MammotionWorkSensorEntityDescription(SensorEntityDescription):
     """Describes Mammotion sensor entity."""
 
-    value_fn: Callable[[MammotionReportUpdateCoordinator, MowingDevice], StateType]
+    value_fn: Callable[
+        [MammotionReportUpdateCoordinator, MowingDevice], StateType | datetime
+    ]
     #: The cloud supplies the value, so it stays current while the mower is offline.
     needs_only_cloud: bool = False
 
@@ -580,6 +583,18 @@ LUBA_1_SIGNAL_TYPES: tuple[MammotionSensorEntityDescription, ...] = (
     ),
 )
 
+
+def _last_contact(coordinator: MammotionReportUpdateCoordinator) -> datetime | None:
+    """Return the minute of the last contact, or None when a wrong clock put it ahead.
+
+    To the second it would add a history entry for every report of a working mower.
+    """
+    contact = coordinator.last_contact
+    if contact is None or contact > dt_util.utcnow():
+        return None
+    return contact.replace(second=0, microsecond=0)
+
+
 WORK_SENSOR_TYPES: tuple[MammotionWorkSensorEntityDescription, ...] = (
     MammotionWorkSensorEntityDescription(
         key="work_area",
@@ -610,6 +625,12 @@ WORK_SENSOR_TYPES: tuple[MammotionWorkSensorEntityDescription, ...] = (
             "reported_online" if coordinator.mqtt_device_online else "reported_offline"
         ),
         needs_only_cloud=True,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    MammotionWorkSensorEntityDescription(
+        key="last_contact",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        value_fn=lambda coordinator, mower_data: _last_contact(coordinator),
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
 )
@@ -1052,7 +1073,7 @@ class MammotionWorkSensorEntity(MammotionBaseEntity, SensorEntity):
         self._keeps_last_state = not entity_description.needs_only_cloud
 
     @property
-    def native_value(self) -> StateType:
+    def native_value(self) -> StateType | datetime:
         """Return the state of the sensor."""
         return self.entity_description.value_fn(self.coordinator, self.coordinator.data)
 

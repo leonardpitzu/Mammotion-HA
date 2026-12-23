@@ -9,12 +9,14 @@ from unittest.mock import create_autospec
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
+from homeassistant.components.lawn_mower import LawnMowerActivity
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from pymammotion.aliyun.exceptions import DeviceOfflineException
 from pymammotion.data.model.device import MowingDevice
 from pymammotion.device.handle import DeviceHandle
 from pymammotion.transport.base import TransportAvailability, TransportType
+from pymammotion.utility.constant.device_constant import WorkMode
 from user_command_support import make_cloud_report_coordinator
 
 from custom_components.mammotion.binary_sensor import (
@@ -23,6 +25,7 @@ from custom_components.mammotion.binary_sensor import (
 )
 from custom_components.mammotion.config import MammotionConfigStore
 from custom_components.mammotion.coordinator import (
+    JOB_STATE_LIMIT,
     OFFLINE_GRACE,
     OFFLINE_PROBE_INTERVAL,
     MammotionReportUpdateCoordinator,
@@ -105,6 +108,86 @@ def test_the_last_values_of_an_offline_mower_never_expire() -> None:
     ]
 
     assert unavailable == []
+
+
+@pytest.mark.parametrize(
+    ("mode", "charge_state", "silent_for", "expected"),
+    [
+        pytest.param(
+            WorkMode.MODE_WORKING,
+            0,
+            JOB_STATE_LIMIT - _MOMENT,
+            LawnMowerActivity.MOWING,
+            id="mowing a moment ago",
+        ),
+        pytest.param(
+            WorkMode.MODE_WORKING, 0, JOB_STATE_LIMIT, None, id="mowing long ago"
+        ),
+        pytest.param(
+            WorkMode.MODE_RETURNING, 0, JOB_STATE_LIMIT, None, id="returning long ago"
+        ),
+        pytest.param(
+            WorkMode.MODE_PAUSE, 0, JOB_STATE_LIMIT, None, id="paused long ago"
+        ),
+        pytest.param(
+            WorkMode.MODE_MANUAL_MOWING, 0, JOB_STATE_LIMIT, None, id="driven long ago"
+        ),
+        pytest.param(
+            WorkMode.MODE_READY,
+            1,
+            timedelta(days=200),
+            LawnMowerActivity.DOCKED,
+            id="docked for the winter",
+        ),
+    ],
+)
+def test_only_a_job_under_way_stops_being_believed(
+    mode: WorkMode,
+    charge_state: int,
+    silent_for: timedelta,
+    expected: LawnMowerActivity | None,
+) -> None:
+    """A mower lost mid-job would show as mowing until it is heard from again."""
+    coordinator = _offline_coordinator()
+    coordinator._store.last_contact_at.return_value = _NOW - silent_for
+    coordinator.data.report_data.dev.sys_status = mode
+    coordinator.data.report_data.dev.charge_state = charge_state
+
+    assert MammotionLawnMowerEntity(coordinator).activity == expected
+
+
+def test_a_reachable_mower_is_believed_however_quiet() -> None:
+    """The connection stands, so the next report is on its way."""
+    coordinator = make_cloud_report_coordinator(_DEVICE_NAME)
+    coordinator._store.last_contact_at.return_value = _NOW - JOB_STATE_LIMIT
+    coordinator.data.report_data.dev.sys_status = WorkMode.MODE_WORKING
+
+    assert MammotionLawnMowerEntity(coordinator).activity == LawnMowerActivity.MOWING
+
+
+@pytest.mark.parametrize(
+    ("contact", "shown"),
+    [
+        pytest.param(
+            _NOW - timedelta(days=60, seconds=5),
+            datetime(2025, 11, 11, 11, 59, tzinfo=UTC),
+            id="to the minute",
+        ),
+        pytest.param(_NOW + timedelta(days=60), None, id="in the future"),
+    ],
+)
+def test_the_last_contact_is_shown_while_the_mower_is_offline(
+    contact: datetime, shown: datetime | None
+) -> None:
+    """It dates every other value on the page, so it must not go blank with the mower."""
+    coordinator = _offline_coordinator()
+    coordinator._store.last_contact_at.return_value = contact
+    description = next(d for d in WORK_SENSOR_TYPES if d.key == "last_contact")
+
+    sensor = MammotionWorkSensorEntity(coordinator, description)
+
+    assert sensor.available is True
+    assert sensor.native_value == shown
 
 
 def test_a_mower_never_heard_from_shows_no_values() -> None:

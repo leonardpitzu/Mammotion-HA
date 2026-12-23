@@ -244,6 +244,9 @@
           "out_of_sync": "Niezsynchronizowano"
         }
       },
+      "last_contact": {
+        "name": "Ostatni kontakt"
+      },
       "mqtt_status": {
         "name": "Stan MQTT",
         "state": {

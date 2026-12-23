@@ -333,6 +333,9 @@ class MammotionLawnMowerEntity(MammotionBaseEntity, LawnMowerEntity):  # type: i
         mode = self.rpt_dev_status.sys_status
         if mode is None:
             return None
+        under_way = mode in MOWING_ACTIVE_MODES or mode == WorkMode.MODE_MANUAL_MOWING
+        if under_way and self.coordinator.has_lost_track():
+            return None
 
         LOGGER.debug("activity mode %s", mode)
         if mode in (WorkMode.MODE_PAUSE, WorkMode.MODE_CHARGING_PAUSE):

@@ -244,6 +244,9 @@
           "out_of_sync": "Inte synkroniserad"
         }
       },
+      "last_contact": {
+        "name": "Senaste kontakt"
+      },
       "mqtt_status": {
         "name": "MQTT-status",
         "state": {

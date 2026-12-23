@@ -124,6 +124,7 @@ def make_mower_entity(
     coordinator.data = device
     coordinator.operation_settings = settings
     coordinator.sent = mower.sent
+    coordinator.has_lost_track.return_value = False
     coordinator.async_wait_for = AsyncMock(side_effect=mower.wait_for)
     coordinator.async_ensure_fresh_state = AsyncMock()
     coordinator.async_request_report_snapshot = AsyncMock()

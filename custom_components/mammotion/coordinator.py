@@ -172,6 +172,8 @@ MAP_INTERVAL = timedelta(minutes=60)
 RTK_INTERVAL = timedelta(hours=5)
 # How long the controls of a mower that went quiet stay available.
 OFFLINE_GRACE = timedelta(days=3)
+# How long a job under way is still believed once the mower goes quiet.
+JOB_STATE_LIMIT = timedelta(hours=1)
 # How often a mower the cloud reports offline is asked for its status.
 OFFLINE_PROBE_INTERVAL = timedelta(hours=6)
 SPINO_INTERVAL = timedelta(weeks=1)
@@ -941,6 +943,16 @@ class MammotionBaseUpdateCoordinator[DataT](DataUpdateCoordinator[DataT]):  # ty
             return False
         # A contact in the future comes from a wrong clock.
         return timedelta(0) <= dt_util.utcnow() - contact < OFFLINE_GRACE
+
+    def has_lost_track(self) -> bool:
+        """Return True once the mower has been silent too long to still be at the same job.
+
+        A docked mower stays docked, but one last heard mowing has long stopped.
+        """
+        if self.is_reachable():
+            return False
+        contact = self.last_contact
+        return contact is None or dt_util.utcnow() - contact >= JOB_STATE_LIMIT
 
     @property
     def cloud_connected(self) -> bool:

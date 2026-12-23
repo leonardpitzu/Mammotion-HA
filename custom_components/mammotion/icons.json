@@ -103,6 +103,9 @@
       "map_sync_status": {
         "default": "mdi:map-check"
       },
+      "last_contact": {
+        "default": "mdi:clock-check-outline"
+      },
       "mqtt_status": {
         "default": "mdi:cloud-check-variant"
       },
