@@ -292,6 +292,8 @@ async def async_setup_entry(
 class MammotionLawnMowerEntity(MammotionBaseEntity, LawnMowerEntity):  # type: ignore[misc]
     """Representation of a Mammotion Lawn Mower."""
 
+    _keeps_last_state = True
+
     def __init__(self, coordinator: MammotionReportUpdateCoordinator) -> None:
         """Initialize the Lawn Mower."""
         super().__init__(coordinator, "mower")

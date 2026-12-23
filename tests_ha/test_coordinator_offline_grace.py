@@ -1,10 +1,11 @@
-"""A quiet mower keeps its last state for ``OFFLINE_GRACE`` and is asked for news.
+"""A quiet mower keeps its last values, its controls for ``OFFLINE_GRACE``, and is asked for news.
 
 Docked mowers sleep, and the cloud reports them offline for it, so going offline
 alone says little about whether the last known state still holds.
 """
 
 from datetime import UTC, datetime, timedelta
+from unittest.mock import create_autospec
 
 import pytest
 from freezegun.api import FrozenDateTimeFactory
@@ -13,15 +14,31 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from pymammotion.aliyun.exceptions import DeviceOfflineException
 from pymammotion.data.model.device import MowingDevice
 from pymammotion.device.handle import DeviceHandle
+from pymammotion.transport.base import TransportAvailability, TransportType
 from user_command_support import make_cloud_report_coordinator
 
+from custom_components.mammotion.binary_sensor import (
+    BINARY_SENSORS,
+    MammotionBinarySensorEntity,
+)
 from custom_components.mammotion.config import MammotionConfigStore
 from custom_components.mammotion.coordinator import (
     OFFLINE_GRACE,
     OFFLINE_PROBE_INTERVAL,
     MammotionReportUpdateCoordinator,
 )
+from custom_components.mammotion.device_tracker import MammotionTracker
 from custom_components.mammotion.entity import MammotionBaseEntity
+from custom_components.mammotion.event import MammotionNotificationEventEntity
+from custom_components.mammotion.lawn_mower import MammotionLawnMowerEntity
+from custom_components.mammotion.notifications import MowerNotifier
+from custom_components.mammotion.sensor import (
+    SENSOR_TYPES,
+    WORK_SENSOR_TYPES,
+    MammotionSensorEntity,
+    MammotionWorkSensorEntity,
+)
+from custom_components.mammotion.update import MammotionUpdate, MammotionUpdateEntity
 
 _DEVICE_NAME = "Luba-VS1000001"
 _NOW = datetime(2026, 1, 10, 12, 0, tzinfo=UTC)
@@ -44,16 +61,76 @@ def _offline_coordinator() -> MammotionReportUpdateCoordinator:
     [
         pytest.param(OFFLINE_GRACE - _MOMENT, True, id="within"),
         pytest.param(OFFLINE_GRACE, False, id="over"),
+        pytest.param(-_MOMENT, False, id="in the future"),
     ],
 )
-def test_an_offline_mower_keeps_its_state_for_the_grace_period(
+def test_an_offline_mower_keeps_its_controls_for_the_grace_period(
     silent_for: timedelta, available: bool
 ) -> None:
-    """The age counts from the stored contact, so a restart does not extend it."""
+    """The age counts from the stored contact, so a restart does not extend it.
+
+    A contact in the future is a wrong clock, and must not hold the controls open.
+    """
     coordinator = _offline_coordinator()
     coordinator._store.last_contact_at.return_value = _NOW - silent_for
 
     assert MammotionBaseEntity(coordinator, "any").available is available
+
+
+def _value_entities(
+    coordinator: MammotionReportUpdateCoordinator,
+) -> list[MammotionBaseEntity]:
+    """Return one shipped entity of every kind that only shows what the mower reported."""
+    return [
+        MammotionSensorEntity(coordinator, SENSOR_TYPES[0]),
+        MammotionBinarySensorEntity(coordinator, BINARY_SENSORS[0]),
+        MammotionTracker(coordinator),
+        MammotionLawnMowerEntity(coordinator),
+        MammotionUpdateEntity(coordinator, MammotionUpdate),
+        MammotionNotificationEventEntity(
+            coordinator, create_autospec(MowerNotifier, instance=True)
+        ),
+    ]
+
+
+def test_the_last_values_of_an_offline_mower_never_expire() -> None:
+    """A mower stored for the winter still shows its battery, position and map."""
+    coordinator = _offline_coordinator()
+    coordinator._store.last_contact_at.return_value = _NOW - timedelta(days=200)
+
+    unavailable = [
+        type(entity).__name__
+        for entity in _value_entities(coordinator)
+        if not entity.available
+    ]
+
+    assert unavailable == []
+
+
+def test_a_mower_never_heard_from_shows_no_values() -> None:
+    """The model's defaults would read as an empty battery and zero totals."""
+    coordinator = _offline_coordinator()
+    coordinator._store.last_contact_at.return_value = None
+
+    available = [
+        type(entity).__name__
+        for entity in _value_entities(coordinator)
+        if entity.available
+    ]
+
+    assert available == []
+
+
+def test_the_mqtt_status_is_not_a_last_value() -> None:
+    """With the cloud connection down, nobody knows what the cloud would say now."""
+    coordinator = _offline_coordinator()
+    coordinator._store.last_contact_at.return_value = _NOW - OFFLINE_GRACE
+    coordinator.manager.mower(_DEVICE_NAME).update_availability(
+        TransportType.CLOUD_ALIYUN, TransportAvailability.DISCONNECTED
+    )
+    description = next(d for d in WORK_SENSOR_TYPES if d.key == "mqtt_status")
+
+    assert MammotionWorkSensorEntity(coordinator, description).available is False
 
 
 def test_contact_in_this_run_outranks_the_stored_one(

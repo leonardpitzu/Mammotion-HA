@@ -60,6 +60,7 @@ class MammotionTracker(MammotionBaseEntity, TrackerEntity, RestoreEntity):  # ty
     _attr_name = None
 
     _attr_source_type = SourceType.GPS
+    _keeps_last_state = True
 
     def __init__(self, coordinator: MammotionBaseUpdateCoordinator[Any]) -> None:
         """Initialize the Tracker."""

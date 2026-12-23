@@ -207,6 +207,8 @@ class MammotionBaseEntity(CoordinatorEntity[MammotionBaseUpdateCoordinator[Any]]
     _attr_has_entity_name = True
     #: Set where a cloud connection is enough, whether or not the mower is reachable.
     _needs_only_cloud: bool = False
+    #: Set where the entity only shows what the mower last reported, however long ago.
+    _keeps_last_state: bool = False
 
     def __init__(
         self, coordinator: MammotionBaseUpdateCoordinator[Any], key: str
@@ -320,8 +322,9 @@ class MammotionBaseEntity(CoordinatorEntity[MammotionBaseUpdateCoordinator[Any]]
         get this wrong: a mower whose BLE link tries and fails every cycle left
         either signal "available" (with stale cached data) for the whole
         multi-second window the attempt was in flight, whether or not it ever
-        succeeded.  A mower that goes quiet keeps its last known state for
-        ``OFFLINE_GRACE``: docked mowers sleep, and the cloud drops them for it.
+        succeeded.  A mower that goes quiet keeps its last reported values
+        (``_keeps_last_state``) and, for ``OFFLINE_GRACE``, its controls: docked
+        mowers sleep, and the cloud drops them for it.
 
         *user_initiated* waives the cloud's advisory offline flag instead, for
         entities (remote-drive's switch and buttons) whose whole point is
@@ -338,9 +341,11 @@ class MammotionBaseEntity(CoordinatorEntity[MammotionBaseUpdateCoordinator[Any]]
         if self.coordinator.data is None:
             return False
         if not user_initiated:
-            return (
-                self.coordinator.is_reachable() or self.coordinator.in_offline_grace()
-            )
+            if self.coordinator.is_reachable():
+                return True
+            if self._keeps_last_state:
+                return self.coordinator.last_contact is not None
+            return self.coordinator.in_offline_grace()
         try:
             return self.coordinator.is_online(user_initiated=True)
         except AccountInUseError:

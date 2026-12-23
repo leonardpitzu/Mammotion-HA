@@ -928,6 +928,7 @@ class MammotionSensorEntity(MammotionBaseEntity, SensorEntity):
 
     entity_description: MammotionSensorEntityDescription
     _attr_has_entity_name = True
+    _keeps_last_state = True
 
     def __init__(
         self,
@@ -1014,6 +1015,7 @@ class MammotionErrorSensorEntity(MammotionBaseEntity, SensorEntity):
 
     entity_description: MammotionErrorSensorEntityDescription
     _attr_has_entity_name = True
+    _keeps_last_state = True
 
     def __init__(
         self,
@@ -1047,6 +1049,7 @@ class MammotionWorkSensorEntity(MammotionBaseEntity, SensorEntity):
         self.entity_description = entity_description
         self._attr_translation_key = entity_description.key
         self._needs_only_cloud = entity_description.needs_only_cloud
+        self._keeps_last_state = not entity_description.needs_only_cloud
 
     @property
     def native_value(self) -> StateType:
@@ -1069,6 +1072,7 @@ class MammotionTaskAreaSensorEntity(MammotionBaseEntity, SensorEntity):
 
     entity_description: MammotionSensorEntityDescription
     _attr_has_entity_name = True
+    _keeps_last_state = True
 
     def __init__(
         self,

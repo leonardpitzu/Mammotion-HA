@@ -31,6 +31,7 @@ class MammotionNotificationEventEntity(MammotionBaseEntity, EventEntity):
 
     _attr_translation_key = "notification"
     _attr_event_types = NOTIFICATION_EVENT_TYPES
+    _keeps_last_state = True
 
     def __init__(
         self, coordinator: MammotionReportUpdateCoordinator, notifier: MowerNotifier

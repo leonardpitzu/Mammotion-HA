@@ -74,6 +74,7 @@ class MammotionUpdateEntity(MammotionBaseEntity, UpdateEntity):
         | UpdateEntityFeature.PROGRESS
     )
     _attr_has_entity_name = True
+    _keeps_last_state = True
 
     def __init__(
         self,
