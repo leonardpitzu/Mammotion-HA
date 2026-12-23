@@ -244,6 +244,9 @@
           "out_of_sync": "Ni sinhronizirano"
         }
       },
+      "last_contact": {
+        "name": "Zadnji stik"
+      },
       "mqtt_status": {
         "name": "Stanje MQTT",
         "state": {
