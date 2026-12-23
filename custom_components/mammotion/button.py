@@ -40,6 +40,8 @@ class MammotionButtonSensorEntityDescription(ButtonEntityDescription):
 
     press_fn: Callable[[MammotionBaseUpdateCoordinator[Any]], Awaitable[None]]
     available_fn: Callable[[MammotionBaseUpdateCoordinator[Any]], bool] | None = None
+    #: The press works on a mower the cloud reports offline.
+    needs_only_cloud: bool = False
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -171,6 +173,7 @@ BUTTON_WAKE_UP: tuple[MammotionButtonSensorEntityDescription, ...] = (
     MammotionButtonSensorEntityDescription(
         key="wake_up",
         press_fn=lambda coordinator: coordinator.async_wake_up(),
+        needs_only_cloud=True,
     ),
 )
 
@@ -188,6 +191,7 @@ BUTTON_SENSORS: tuple[MammotionButtonSensorEntityDescription, ...] = (
     MammotionButtonSensorEntityDescription(
         key="refresh_status",
         press_fn=lambda coordinator: coordinator.async_refresh_status(),
+        needs_only_cloud=True,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     MammotionButtonSensorEntityDescription(
@@ -352,6 +356,7 @@ class MammotionButtonSensorEntity(MammotionBaseEntity, ButtonEntity):
         super().__init__(coordinator, entity_description.key)
         self.entity_description = entity_description
         self._attr_translation_key = entity_description.key
+        self._needs_only_cloud = entity_description.needs_only_cloud
 
     @property
     def available(self) -> bool:

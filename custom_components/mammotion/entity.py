@@ -205,6 +205,8 @@ class MammotionBaseEntity(CoordinatorEntity[MammotionBaseUpdateCoordinator[Any]]
     """Representation of a Mammotion Lawn Mower."""
 
     _attr_has_entity_name = True
+    #: Set where a cloud connection is enough, whether or not the mower is reachable.
+    _needs_only_cloud: bool = False
 
     def __init__(
         self, coordinator: MammotionBaseUpdateCoordinator[Any], key: str
@@ -318,7 +320,8 @@ class MammotionBaseEntity(CoordinatorEntity[MammotionBaseUpdateCoordinator[Any]]
         get this wrong: a mower whose BLE link tries and fails every cycle left
         either signal "available" (with stale cached data) for the whole
         multi-second window the attempt was in flight, whether or not it ever
-        succeeded.
+        succeeded.  A mower that goes quiet keeps its last known state for
+        ``OFFLINE_GRACE``: docked mowers sleep, and the cloud drops them for it.
 
         *user_initiated* waives the cloud's advisory offline flag instead, for
         entities (remote-drive's switch and buttons) whose whole point is
@@ -335,7 +338,9 @@ class MammotionBaseEntity(CoordinatorEntity[MammotionBaseUpdateCoordinator[Any]]
         if self.coordinator.data is None:
             return False
         if not user_initiated:
-            return self.coordinator.is_reachable()
+            return (
+                self.coordinator.is_reachable() or self.coordinator.in_offline_grace()
+            )
         try:
             return self.coordinator.is_online(user_initiated=True)
         except AccountInUseError:
@@ -344,6 +349,8 @@ class MammotionBaseEntity(CoordinatorEntity[MammotionBaseUpdateCoordinator[Any]]
     @property
     def available(self) -> bool:
         """Return True if entity is available."""
+        if self._needs_only_cloud and self.coordinator.cloud_connected:
+            return self.coordinator.data is not None
         return self._coordinator_available()
 
 

@@ -6,6 +6,7 @@ skips the device bring-up; ``async_set_up_ble_only_entry`` then runs the real
 handle's ``restore_device`` replaces that record as the real handle does.
 """
 
+import math
 from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import partial
@@ -37,6 +38,7 @@ def ble_only_client() -> MagicMock:
     def _handle(name: str) -> MagicMock:
         if name not in handles:
             handle = create_autospec(DeviceHandle, instance=True)
+            handle.report_age = math.inf
             handle.device_name = name
             handle.restore_device.side_effect = partial(records.__setitem__, name)
             handles[name] = handle

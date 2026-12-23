@@ -1,5 +1,6 @@
 """Shared scaffolding for the device-removal tests: a client double and the set-up seams."""
 
+import math
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from unittest.mock import MagicMock, create_autospec, patch
@@ -25,6 +26,7 @@ def make_removal_client(devices: list[Device] | None = None) -> MagicMock:
     }
     client.get_device_by_name.side_effect = records.get
     handle = create_autospec(DeviceHandle, instance=True)
+    handle.report_age = math.inf
     handle.remote_drive = None
     client.mower.return_value = handle
     return client

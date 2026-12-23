@@ -28,6 +28,21 @@ LEGACY_STORAGE_VERSION = 1
 LEGACY_STORAGE_MINOR_VERSION = 2
 
 
+def _parse_timestamp(raw: str | None) -> datetime | None:
+    """Return a stored ISO timestamp, or None for a missing or corrupted one.
+
+    Reading a corrupted value as "never" lets the next contact replace it.
+    """
+    if raw is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except TypeError, ValueError:
+        return None
+    # A naive value would raise when subtracted from an aware utcnow().
+    return parsed if parsed.tzinfo is not None else None
+
+
 class MammotionConfigStore(Store):  # type: ignore[misc]
     """Store the device state of a single config entry."""
 
@@ -46,6 +61,8 @@ class MammotionConfigStore(Store):  # type: ignore[misc]
         # When each device's firmware was last checked against the cloud, as an
         # ISO timestamp keyed by device name
         self.firmware_checks: dict[str, str] = {}
+        # When each device itself last sent anything, in the same form
+        self.last_contacts: dict[str, str] = {}
         # The work-setting schema the cloud serves per hardware model, keyed
         # "<product_key>/<int_mod>" rather than by device: it describes the
         # model, so two mowers of the same model share one copy.
@@ -85,6 +102,7 @@ class MammotionConfigStore(Store):  # type: ignore[misc]
         self.device_data = data.get("devices", {})
         self.transport_settings = data.get("transports", {})
         self.firmware_checks = data.get("firmware_checks", {})
+        self.last_contacts = data.get("last_contacts", {})
         self.capabilities = data.get("capabilities", {})
         self._parsed_capabilities.clear()
 
@@ -103,16 +121,7 @@ class MammotionConfigStore(Store):  # type: ignore[misc]
 
     def firmware_checked_at(self, device_name: str) -> datetime | None:
         """Return when this device's firmware was last checked, if ever."""
-        if (raw := self.firmware_checks.get(device_name)) is None:
-            return None
-        try:
-            parsed = datetime.fromisoformat(raw)
-        except TypeError, ValueError:
-            # A corrupted timestamp should read as never checked, so the next
-            # contact fixes it rather than suppressing checks forever.
-            return None
-        # A naive value would raise when subtracted from an aware utcnow().
-        return parsed if parsed.tzinfo is not None else None
+        return _parse_timestamp(self.firmware_checks.get(device_name))
 
     async def async_set_firmware_checked(
         self, device_name: str, when: datetime
@@ -168,12 +177,29 @@ class MammotionConfigStore(Store):  # type: ignore[misc]
         self.async_update_device_data(device_name, legacy_data)
         return legacy_data
 
+    def last_contact_at(self, device_name: str) -> datetime | None:
+        """Return when this device last sent anything, if ever."""
+        return _parse_timestamp(self.last_contacts.get(device_name))
+
+    @callback
+    def async_set_last_contact(self, device_name: str, when: datetime) -> None:
+        """Record a contact in memory; it reaches the disk with the device state."""
+        if device_name in self._removed:
+            return
+        self.last_contacts[device_name] = when.isoformat()
+        self._async_schedule_save()
+
     @callback
     def async_update_device_data(self, device_name: str, data: dict[str, Any]) -> None:
         """Update a device in memory, writing to disk at most once per SAVE_DELAY."""
         if device_name in self._removed or self.device_data.get(device_name) == data:
             return
         self.device_data[device_name] = data
+        self._async_schedule_save()
+
+    @callback
+    def _async_schedule_save(self) -> None:
+        """Queue a write unless one is already pending."""
         # A pending write keeps its own deadline: async_delay_save would push the
         # write back on every call and never fire while polling continues.
         if self._save_pending:
@@ -188,6 +214,7 @@ class MammotionConfigStore(Store):  # type: ignore[misc]
             "devices": dict(self.device_data),
             "transports": dict(self.transport_settings),
             "firmware_checks": dict(self.firmware_checks),
+            "last_contacts": dict(self.last_contacts),
             "capabilities": dict(self.capabilities),
         }
 
@@ -206,8 +233,9 @@ class MammotionConfigStore(Store):  # type: ignore[misc]
         had_data = self.device_data.pop(device_name, None) is not None
         had_settings = self.transport_settings.pop(device_name, None) is not None
         had_check = self.firmware_checks.pop(device_name, None) is not None
+        had_contact = self.last_contacts.pop(device_name, None) is not None
 
-        if not (had_data or had_settings or had_check):
+        if not (had_data or had_settings or had_check or had_contact):
             return
         self._save_pending = True
         await self.async_flush()

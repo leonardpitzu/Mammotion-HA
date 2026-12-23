@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import dataclasses
 import datetime
+import math
 import secrets
 import time
 from abc import abstractmethod
@@ -169,6 +170,10 @@ DEVICE_VERSION_INTERVAL = timedelta(weeks=1)
 FIRMWARE_CHECK_RETRY_INTERVAL = timedelta(hours=1)
 MAP_INTERVAL = timedelta(minutes=60)
 RTK_INTERVAL = timedelta(hours=5)
+# How long a mower that went quiet keeps showing its last known state.
+OFFLINE_GRACE = timedelta(days=3)
+# How often a mower the cloud reports offline is asked for its status.
+OFFLINE_PROBE_INTERVAL = timedelta(hours=6)
 SPINO_INTERVAL = timedelta(weeks=1)
 
 #: Wall-clock budget for the optional settings reads on the setup path.  They only
@@ -921,6 +926,19 @@ class MammotionBaseUpdateCoordinator[DataT](DataUpdateCoordinator[DataT]):  # ty
         """
         handle = self.manager.mower(self.device_name)
         return handle is not None and handle.availability.is_available
+
+    @property
+    def last_contact(self) -> datetime.datetime | None:
+        """Return when the device itself last sent anything, in this run or an earlier one."""
+        handle = self.manager.mower(self.device_name)
+        if handle is not None and math.isfinite(age := handle.report_age):
+            return dt_util.utcnow() - timedelta(seconds=age)
+        return self._store.last_contact_at(self.device_name)
+
+    def in_offline_grace(self) -> bool:
+        """Return True while the last contact is recent enough to show its state."""
+        contact = self.last_contact
+        return contact is not None and dt_util.utcnow() - contact < OFFLINE_GRACE
 
     @property
     def cloud_connected(self) -> bool:
@@ -2957,6 +2975,8 @@ class MammotionBaseUpdateCoordinator[DataT](DataUpdateCoordinator[DataT]):  # ty
         self._store.async_update_device_data(
             self.device_name, cast(dict[str, Any], data.to_dict())
         )
+        if (contact := self.last_contact) is not None:
+            self._store.async_set_last_contact(self.device_name, contact)
 
     async def async_flush_saved_data(self) -> None:
         """Write any queued device state to disk immediately."""
@@ -3218,6 +3238,8 @@ class MammotionReportUpdateCoordinator(MammotionBaseUpdateCoordinator[MowingDevi
     persists_device_state = True
     #: Firmware-gated reads already sent, so a gate that passes late reads once.
     _gated_reads_issued: frozenset[str] = frozenset()
+    #: Monotonic time of the last status request to an offline mower.
+    _offline_probed_at: float | None = None
 
     def __init__(
         self,
@@ -3549,6 +3571,27 @@ class MammotionReportUpdateCoordinator(MammotionBaseUpdateCoordinator[MowingDevi
                 exc,
             )
 
+    async def _async_probe_offline_mower(self) -> None:
+        """Ask a mower the cloud reports offline for its status now and then.
+
+        The library sends nothing by itself while the cloud's offline flag is up, so
+        a mower whose return the cloud missed would stay offline until someone acts.
+        """
+        if not self.data.enabled or not self.cloud_connected or self.is_reachable():
+            return
+        now = time.monotonic()
+        if (
+            last := self._offline_probed_at
+        ) is not None and now - last < OFFLINE_PROBE_INTERVAL.total_seconds():
+            return
+        self._offline_probed_at = now
+        try:
+            await self.async_refresh_status()
+        except ConfigEntryAuthFailed:
+            raise
+        except HomeAssistantError as exc:
+            LOGGER.debug("%s: still offline: %s", self.device_name, exc.__cause__)
+
     def get_coordinator_data(self, device: MowingDevice) -> MowingDevice:
         """Get coordinator data."""
         return device
@@ -3557,6 +3600,7 @@ class MammotionReportUpdateCoordinator(MammotionBaseUpdateCoordinator[MowingDevi
         """Get data from the device."""
         self._async_start()
         await self._async_reconnect_ble()
+        await self._async_probe_offline_mower()
 
         if data := await super()._async_update_data():
             return data
