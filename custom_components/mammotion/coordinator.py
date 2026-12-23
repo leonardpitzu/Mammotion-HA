@@ -108,6 +108,7 @@ from pymammotion.transport.base import (
     ReLoginRequiredError,
     SessionExpiredError,
     Subscription,
+    TransportAvailability,
     TransportError,
     TransportRateLimitedError,
     TransportType,
@@ -920,6 +921,15 @@ class MammotionBaseUpdateCoordinator[DataT](DataUpdateCoordinator[DataT]):  # ty
         """
         handle = self.manager.mower(self.device_name)
         return handle is not None and handle.availability.is_available
+
+    @property
+    def cloud_connected(self) -> bool:
+        """Return True while the cloud connection is up, whether or not the mower is."""
+        handle = self.manager.mower(self.device_name)
+        return (
+            handle is not None
+            and handle.availability.mqtt is TransportAvailability.CONNECTED
+        )
 
     @property
     def mqtt_device_online(self) -> bool:
